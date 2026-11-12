@@ -3,8 +3,8 @@ extends EditorPlugin
 
 
 func _enter_tree() -> void:
-	_add_button("Show 2D", preload("icons/Node2D.svg"), CONTAINER_SPATIAL_EDITOR_MENU, _set_preview_2d_enabled)
 	_add_button("Show 3D", preload("icons/Node3D.svg"), CONTAINER_CANVAS_EDITOR_MENU, _set_preview_3d_enabled)
+	_add_button("Show 2D", preload("icons/Node2D.svg"), CONTAINER_SPATIAL_EDITOR_MENU, _set_preview_2d_enabled)
 
 
 func _add_button(button_text: String, icon: Texture2D, container: EditorPlugin.CustomControlContainer, toggled_callback: Callable) -> void:
@@ -24,64 +24,8 @@ func _add_button(button_text: String, icon: Texture2D, container: EditorPlugin.C
 	)
 
 
-#region Preview 2D
+#region 2D Workspace Preview
 
-var _preview_2d_enabled: bool
-var _preview_2d_canvas_layers: Array[CanvasLayer]
-
-
-func _set_preview_2d_enabled(enabled: bool) -> void:
-	_preview_2d_enabled = enabled
-	
-	var spatial_editor: EditorDock = EditorInterface.get_dock_by_name("3D")
-	
-	if enabled: 
-		spatial_editor.visibility_changed.connect(_update_preview_2d)
-		if not scene_changed.is_connected(_update_preview_2d): scene_changed.connect(_update_preview_2d.unbind(1), CONNECT_DEFERRED)
-		if not EditorInterface.get_editor_undo_redo().history_changed.is_connected(_update_preview_2d): 
-			EditorInterface.get_editor_undo_redo().history_changed.connect(_update_preview_2d, CONNECT_DEFERRED)
-	else: 
-		spatial_editor.visibility_changed.disconnect(_update_preview_2d)
-		if scene_changed.is_connected(_update_preview_2d): scene_changed.disconnect(_update_preview_2d)
-		if EditorInterface.get_editor_undo_redo().history_changed.is_connected(_update_preview_2d): 
-			EditorInterface.get_editor_undo_redo().history_changed.disconnect(_update_preview_2d)
-	
-	_update_preview_2d()
-
-
-func _update_preview_2d() -> void:
-	var enabled: bool = is_preview_2d_enabled()
-	
-	var viewport_2d := EditorInterface.get_editor_viewport_2d()
-	var viewport_3d := EditorInterface.get_editor_viewport_3d()
-	
-	for canvas_layer in _preview_2d_canvas_layers.filter(is_instance_valid):
-		canvas_layer.queue_free()
-	_preview_2d_canvas_layers.clear()
-	
-	viewport_2d.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	viewport_2d.oversampling = false
-	
-	viewport_3d.world_2d = viewport_2d.world_2d if enabled else null
-	
-	if not enabled: return
-
-	var scene_root := EditorInterface.get_edited_scene_root()
-	if not scene_root: return
-	
-	for canvas_layer in scene_root.find_children("*", "CanvasLayer", true, false):
-		var layer: CanvasLayer = canvas_layer.duplicate()
-		viewport_3d.add_child(layer)
-		_preview_2d_canvas_layers.append(layer)
-
-
-func is_preview_2d_enabled() -> bool: 
-	return _preview_2d_enabled and EditorInterface.get_dock_by_name("3D").visible
-
-#endregion
-
-
-#region Preview 3D
 
 var _preview_3d_viewport_container: SubViewportContainer
 
@@ -128,6 +72,63 @@ static func _camera_update_transform(camera: Camera3D) -> void:
 	var target_camera: Camera3D = EditorInterface.get_editor_viewport_2d().get_camera_3d()
 	if not target_camera: target_camera = EditorInterface.get_editor_viewport_3d().get_camera_3d()
 	if target_camera: camera.global_transform = target_camera.global_transform
+
+
+#endregion
+
+
+#region 3D Workspace Preview
+
+
+var _preview_2d_enabled: bool
+var _preview_2d_canvas_layers: Array[CanvasLayer]
+
+
+func _set_preview_2d_enabled(enabled: bool) -> void:
+	_preview_2d_enabled = enabled
+	
+	var spatial_editor: EditorDock = EditorInterface.get_dock_by_name("3D")
+	
+	if enabled: 
+		spatial_editor.visibility_changed.connect(_update_preview_2d)
+		if not scene_changed.is_connected(_update_preview_2d): scene_changed.connect(_update_preview_2d.unbind(1), CONNECT_DEFERRED)
+		if not EditorInterface.get_editor_undo_redo().history_changed.is_connected(_update_preview_2d): 
+			EditorInterface.get_editor_undo_redo().history_changed.connect(_update_preview_2d, CONNECT_DEFERRED)
+	else: 
+		spatial_editor.visibility_changed.disconnect(_update_preview_2d)
+		if scene_changed.is_connected(_update_preview_2d): scene_changed.disconnect(_update_preview_2d)
+		if EditorInterface.get_editor_undo_redo().history_changed.is_connected(_update_preview_2d): 
+			EditorInterface.get_editor_undo_redo().history_changed.disconnect(_update_preview_2d)
+	
+	_update_preview_2d()
+
+
+func _update_preview_2d() -> void:
+	var enabled: bool = _preview_2d_enabled and EditorInterface.get_dock_by_name("3D").visible
+	
+	var viewport_2d := EditorInterface.get_editor_viewport_2d()
+	var viewport_3d := EditorInterface.get_editor_viewport_3d()
+	
+	for canvas_layer in _preview_2d_canvas_layers.filter(is_instance_valid):
+		canvas_layer.queue_free()
+	
+	_preview_2d_canvas_layers.clear()
+	
+	viewport_2d.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport_2d.oversampling = false
+	
+	viewport_3d.world_2d = viewport_2d.world_2d if enabled else null
+	
+	if not enabled: return
+
+	var scene_root := EditorInterface.get_edited_scene_root()
+	if not scene_root: return
+	
+	for canvas_layer in scene_root.find_children("*", "CanvasLayer", true, false):
+		var layer: CanvasLayer = canvas_layer.duplicate()
+		layer.process_mode = Node.PROCESS_MODE_DISABLED
+		viewport_3d.add_child(layer)
+		_preview_2d_canvas_layers.append(layer)
 
 
 #endregion
